@@ -36,6 +36,21 @@ function kv(parent, label, value) {
   parent.append(row);
 }
 
+function shipButton(ma) {
+  const link = document.createElement("a");
+  link.className = "btn btn-sm";
+  link.href = "/xac-nhan-gui/" + ma;
+  link.textContent = "Nhập vận chuyển";
+  return link;
+}
+
+function statusWithShip(trangThai, trangThaiNhan, coTheGui, ma) {
+  const wrap = el("div", "status-actions");
+  wrap.append(el("span", "badge badge-" + trangThai, trangThaiNhan));
+  if (coTheGui && ma) wrap.append(shipButton(ma));
+  return wrap;
+}
+
 function renderPhieu(item) {
   const card = el("article", "result-card");
   const head = el("div", "result-head");
@@ -56,7 +71,7 @@ function renderPhieu(item) {
       const li = el("li");
       const top = el("div", "claim-top");
       top.append(
-        el("span", "badge badge-" + claim.trang_thai, claim.trang_thai_nhan),
+        statusWithShip(claim.trang_thai, claim.trang_thai_nhan, claim.co_the_gui, claim.ma),
         el("span", "muted", fmtWhen(claim.created_at))
       );
       li.append(top, el("p", "", claim.mo_ta));
@@ -70,7 +85,10 @@ function renderPhieu(item) {
 function renderTheoDoi(item) {
   const card = el("article", "result-card");
   const head = el("div", "result-head");
-  head.append(el("strong", "", item.ma), el("span", "badge badge-" + item.trang_thai, item.trang_thai_nhan));
+  head.append(
+    el("strong", "", item.ma),
+    statusWithShip(item.trang_thai, item.trang_thai_nhan, item.co_the_gui, item.ma)
+  );
   card.append(head);
   if (item.ten) kv(card, "Khách", item.ten);
   kv(card, "Sản phẩm", item.san_pham || "—");
@@ -87,12 +105,6 @@ function renderTheoDoi(item) {
     link.textContent = item.van_don_tra;
     row.append(el("span", "", "Mã Viettel gửi lại"), link);
     card.append(row);
-  }
-  if (item.co_the_gui) {
-    const link = document.createElement("a");
-    link.href = "/xac-nhan-gui/" + item.ma;
-    link.textContent = "Xác nhận đã gửi hàng";
-    card.append(link);
   }
   if (item.buoc && item.buoc.length) {
     const steps = el("ol", "timeline");

@@ -399,12 +399,15 @@ def fmt_when(value: str | None) -> str:
 
 
 def public_claim(row: dict) -> dict:
+    status = row["trang_thai"]
     return {
         "id": row["id"],
+        "ma": db.claim_code(row["id"]),
         "mo_ta": row["mo_ta"],
-        "trang_thai": row["trang_thai"],
-        "trang_thai_nhan": LABELS[row["trang_thai"]],
+        "trang_thai": status,
+        "trang_thai_nhan": LABELS[status],
         "created_at": row["created_at"],
+        "co_the_gui": status == "cho_gui",
     }
 
 

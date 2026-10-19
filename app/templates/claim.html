@@ -120,11 +120,14 @@
       box.replaceChildren();
       box.append(el("p", "msg msg-ok", data.message));
       if (data.tiep) {
+        const actions = el("div", "status-actions");
+        actions.append(el("span", "badge badge-cho_gui", "Đã tạo phiếu, chờ gửi hàng"));
         const link = document.createElement("a");
-        link.className = "font-semibold text-green underline";
+        link.className = "btn btn-sm";
         link.href = data.tiep;
-        link.textContent = "Xác nhận đã gửi hàng " + data.ma;
-        box.append(link);
+        link.textContent = "Nhập vận chuyển";
+        actions.append(link);
+        box.append(actions);
       }
       form.reset();
       claimAddress.setValue("");
