@@ -1,0 +1,160 @@
+{% extends "admin_base.html" %}
+{% block title %}Quản lý khách hàng{% endblock %}
+{% block content %}
+<div>
+  <h1 class="admin-page-title">Quản lý khách hàng</h1>
+  <p class="admin-page-sub">Danh bạ khách hàng bảo hành</p>
+</div>
+
+{% include "partials/settings_nav.html" %}
+
+<section class="card mt-3 sm:mt-4" id="settings-form-card" hidden>
+  <form id="settings-form">
+    <h2 class="card-title" id="settings-form-title">Thêm khách hàng</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field" for="f-ma">Mã (để trống sẽ tự tạo)</label>
+        <input class="control" id="f-ma" maxlength="40">
+      </div>
+      <div>
+        <label class="field" for="f-ten">Họ tên</label>
+        <input class="control" id="f-ten" maxlength="120" required>
+      </div>
+      <div>
+        <label class="field" for="f-sdt">Số điện thoại</label>
+        <input class="control" id="f-sdt" maxlength="20" required>
+      </div>
+      <div>
+        <label class="field" for="f-email">Email</label>
+        <input class="control" id="f-email" maxlength="120">
+      </div>
+      <div class="span-2">
+        {% with prefix="kh", input_id="f-dia-chi", name="dia_chi", required=false %}
+          {% include "partials/address_picker.html" %}
+        {% endwith %}
+      </div>
+      <div class="span-2">
+        <label class="field" for="f-ghi-chu">Ghi chú</label>
+        <input class="control" id="f-ghi-chu" maxlength="500">
+      </div>
+      <div class="span-2 actions">
+        <button class="btn btn-sm" type="submit">Lưu</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="settings-cancel">Đóng</button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="admin-toolbar mt-3">
+  <div class="admin-filters">
+    <input class="control" id="settings-search" type="search" placeholder="Tìm mã, tên, SĐT, địa chỉ..." autocomplete="off">
+  </div>
+  <div class="admin-actions">
+    <button type="button" class="btn btn-sm" id="settings-add">Thêm khách hàng</button>
+  </div>
+</section>
+
+<section class="admin-panel">
+  <div class="admin-panel-head">
+    <strong>Danh sách khách hàng</strong>
+    <span class="muted" id="settings-meta">Hiển thị 0 / 0</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table responsive-table">
+      <thead>
+        <tr>
+          <th>Mã</th>
+          <th>Họ tên</th>
+          <th>SĐT</th>
+          <th>Email</th>
+          <th>Địa chỉ</th>
+          <th class="w-36">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="settings-body"></tbody>
+    </table>
+  </div>
+  <div class="admin-panel-foot">
+    <span id="settings-foot">Tổng: 0</span>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/settings_crud.js"></script>
+<script src="/static/address.js"></script>
+<script>
+  const customerAddress = new AddressPicker("#settings-form [data-address-root]", {
+    required: false
+  });
+
+  document.querySelector("#settings-form").addEventListener("submit", (event) => {
+    customerAddress.compose();
+    if (!customerAddress.validate(true)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setMsg("Hãy nhập đủ địa chỉ hoặc để trống hoàn toàn.", "err");
+    }
+  }, true);
+
+  const crud = bindSettingsForm({
+    listUrl: "/admin/api/khach-hang",
+    createTitle: "Thêm khách hàng",
+    editTitle: "Sửa khách hàng",
+    emptyText: "Chưa có khách hàng.",
+    colSpan: 6,
+    mapList: (data) => data.khach_hang || [],
+    onReset() {
+      customerAddress.setValue("");
+    },
+    searchBlob: (item) => [item.ma, item.ten, item.sdt, item.email, item.dia_chi, item.ghi_chu].join(" "),
+    fill(form, item) {
+      form.querySelector("#f-ma").value = item.ma || "";
+      form.querySelector("#f-ten").value = item.ten || "";
+      form.querySelector("#f-sdt").value = item.sdt || "";
+      form.querySelector("#f-email").value = item.email || "";
+      form.querySelector("#f-ghi-chu").value = item.ghi_chu || "";
+      customerAddress.setValue(item.dia_chi || "");
+    },
+    payload(form) {
+      customerAddress.compose();
+      return {
+        ma: form.querySelector("#f-ma").value.trim(),
+        ten: form.querySelector("#f-ten").value.trim(),
+        sdt: form.querySelector("#f-sdt").value.trim(),
+        email: form.querySelector("#f-email").value.trim(),
+        dia_chi: form.querySelector("#f-dia-chi").value.trim(),
+        ghi_chu: form.querySelector("#f-ghi-chu").value.trim()
+      };
+    },
+    row(item) {
+      const tr = document.createElement("tr");
+      for (const [label, value] of [
+        ["Mã", item.ma],
+        ["Họ tên", item.ten],
+        ["SĐT", item.sdt],
+        ["Email", item.email || "—"],
+        ["Địa chỉ", item.dia_chi || "—"]
+      ]) {
+        const td = el("td", "", value);
+        td.dataset.label = label;
+        tr.append(td);
+      }
+      const actions = el("td", "action-cell");
+      actions.dataset.label = "Thao tác";
+      const edit = el("button", "btn btn-secondary btn-sm", "Sửa");
+      edit.type = "button";
+      edit.dataset.edit = String(item.id);
+      const del = el("button", "btn btn-danger btn-sm", "Xóa");
+      del.type = "button";
+      del.dataset.del = String(item.id);
+      del.dataset.label = "khách hàng " + item.ma;
+      const wrap = el("div", "actions");
+      wrap.append(edit, del);
+      actions.append(wrap);
+      tr.append(actions);
+      return tr;
+    }
+  });
+  crud.load();
+</script>
+{% endblock %}

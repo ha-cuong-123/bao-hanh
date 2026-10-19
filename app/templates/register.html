@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Đăng ký bảo hành{% endblock %}
+{% block heading %}Đăng ký bảo hành{% endblock %}
+{% block content %}
+<section class="card">
+  <h2 class="card-title">Đăng ký bảo hành</h2>
+  <p class="lead">Thời hạn mặc định 12 tháng kể từ ngày mua. Serial đã đăng ký sẽ không tạo thêm phiếu mới.</p>
+  <form id="register-form" class="grid gap-1">
+    <label class="field" for="ten">Tên khách</label>
+    <input class="control" id="ten" name="ten" maxlength="120" required>
+    <label class="field" for="sdt">Số điện thoại</label>
+    <input class="control" id="sdt" name="sdt" inputmode="tel" maxlength="20" required placeholder="0901234567">
+    <label class="field" for="san-pham">Sản phẩm</label>
+    <input class="control" id="san-pham" name="san_pham" maxlength="120" required>
+    <label class="field" for="serial">Serial</label>
+    <input class="control" id="serial" name="serial" maxlength="80" required>
+    <label class="field" for="ngay-mua">Ngày mua</label>
+    <input class="control" id="ngay-mua" name="ngay_mua" type="date" required>
+    <button class="btn" type="submit">Đăng ký bảo hành</button>
+  </form>
+  <div id="register-result" class="mt-3" aria-live="polite"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  const ngayMua = document.querySelector("#ngay-mua");
+  ngayMua.max = todayISO();
+  ngayMua.value = todayISO();
+
+  document.querySelector("#register-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const box = document.querySelector("#register-result");
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ten: document.querySelector("#ten").value,
+          sdt: document.querySelector("#sdt").value,
+          san_pham: document.querySelector("#san-pham").value,
+          serial: document.querySelector("#serial").value,
+          ngay_mua: document.querySelector("#ngay-mua").value
+        })
+      });
+      if (!response.ok) throw new Error(await errorText(response));
+      const data = await response.json();
+      box.replaceChildren(el("p", "msg msg-ok", data.message), renderPhieu(data.phieu));
+      form.reset();
+      ngayMua.max = todayISO();
+      ngayMua.value = todayISO();
+    } catch (error) {
+      show(box, error.message || "Không kết nối được máy chủ.", "err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

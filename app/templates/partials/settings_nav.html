@@ -1,0 +1,17 @@
+<nav class="settings-nav" aria-label="Mục cài đặt">
+  {% if 'san_pham_ql' in perms or 'nhan_vien_ql' in perms or 'khach_hang_ql' in perms or 'phan_quyen_ql' in perms %}
+  <a href="/admin/cai-dat" class="settings-nav-link {% if settings_active == 'tong_quan' %}is-active{% endif %}">Tổng quan</a>
+  {% endif %}
+  {% if 'san_pham_ql' in perms %}
+  <a href="/admin/cai-dat/san-pham" class="settings-nav-link {% if settings_active == 'san_pham' %}is-active{% endif %}">Sản phẩm</a>
+  {% endif %}
+  {% if 'nhan_vien_ql' in perms %}
+  <a href="/admin/cai-dat/nhan-vien" class="settings-nav-link {% if settings_active == 'nhan_vien' %}is-active{% endif %}">Nhân viên</a>
+  {% endif %}
+  {% if 'khach_hang_ql' in perms %}
+  <a href="/admin/cai-dat/khach-hang" class="settings-nav-link {% if settings_active == 'khach_hang' %}is-active{% endif %}">Khách hàng</a>
+  {% endif %}
+  {% if 'phan_quyen_ql' in perms %}
+  <a href="/admin/cai-dat/phan-quyen" class="settings-nav-link {% if settings_active == 'phan_quyen' %}is-active{% endif %}">Phân quyền</a>
+  {% endif %}
+</nav>

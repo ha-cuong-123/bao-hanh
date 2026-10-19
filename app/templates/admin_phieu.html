@@ -1,0 +1,390 @@
+{% extends "admin_base.html" %}
+{% block title %}Quản lý phiếu bảo hành{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="admin-page-title">Quản lý phiếu bảo hành</h1>
+    <p class="admin-page-sub" id="phieu-updated">Đang tải danh sách...</p>
+  </div>
+</div>
+
+<section class="card mb-4" id="edit-card" hidden>
+  <form id="edit-form">
+    <h2 class="card-title">Sửa phiếu <span id="edit-ma"></span></h2>
+    <input type="hidden" id="edit-id">
+    <div class="form-grid">
+      <div>
+        <label class="field" for="edit-ten">Tên khách</label>
+        <input class="control" id="edit-ten" maxlength="120" required>
+      </div>
+      <div>
+        <label class="field" for="edit-sdt">Số điện thoại</label>
+        <input class="control" id="edit-sdt" maxlength="20" required>
+      </div>
+      <div>
+        <label class="field" for="edit-san-pham">Sản phẩm</label>
+        <input class="control" id="edit-san-pham" maxlength="120" required>
+      </div>
+      <div>
+        <label class="field" for="edit-serial">Serial</label>
+        <input class="control" id="edit-serial" maxlength="80" required>
+      </div>
+      <div>
+        <label class="field" for="edit-ngay">Ngày mua</label>
+        <input class="control" id="edit-ngay" type="date" required>
+      </div>
+      <div>
+        <label class="field" for="edit-thang">Số tháng bảo hành</label>
+        <input class="control" id="edit-thang" type="number" min="1" max="120" required>
+      </div>
+      <div class="span-2">
+        <label class="field" for="edit-ghi-chu">Ghi chú</label>
+        <input class="control" id="edit-ghi-chu" maxlength="500">
+      </div>
+      <div class="span-2 actions">
+        <button class="btn btn-sm" type="submit">Lưu thay đổi</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="edit-cancel">Đóng</button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="admin-toolbar">
+  <div class="admin-filters">
+    <input class="control" id="phieu-search" type="search" placeholder="Tìm mã BH, tên, SĐT, serial..." autocomplete="off">
+    <select class="control" id="phieu-filter-status">
+      <option value="">Tất cả trạng thái</option>
+      <option value="con_han">Còn hạn</option>
+      <option value="het_han">Hết hạn</option>
+      <option value="huy">Đã hủy</option>
+    </select>
+    <select class="control" id="phieu-action"></select>
+    <button type="button" class="btn btn-sm" id="phieu-apply">Thực hiện</button>
+  </div>
+  <div class="admin-actions">
+    {% if 'xuat_csv' in perms %}
+    <a class="btn btn-sm btn-excel" href="/admin/export.csv">Xuất Excel / CSV</a>
+    {% endif %}
+    <button type="button" class="btn btn-secondary btn-sm" id="phieu-clear-filter">Xóa lọc</button>
+  </div>
+</section>
+
+<section class="stat-strip" id="phieu-stats"></section>
+
+<section class="admin-panel">
+  <div class="admin-panel-head">
+    <div>
+      <strong>Danh sách phiếu</strong>
+      <p class="selection-count mt-1" id="phieu-selected-count">Chưa chọn dòng nào</p>
+    </div>
+    <span class="muted" id="phieu-meta">Hiển thị 0 / 0</span>
+  </div>
+  <div class="table-wrap">
+      <table class="data-table responsive-table phieu-table">
+        <thead>
+          <tr>
+            <th class="check-col"><input id="phieu-check-all" type="checkbox" aria-label="Chọn tất cả"></th>
+            <th>Mã</th>
+            <th>Khách</th>
+            <th>Số điện thoại</th>
+            <th>Sản phẩm</th>
+            <th>Serial</th>
+            <th>Ngày mua</th>
+            <th>Hết hạn</th>
+            <th>Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody id="phieu-body"></tbody>
+      </table>
+  </div>
+  <div class="admin-panel-foot">
+    <span id="phieu-foot">Tổng phiếu: 0</span>
+    <span>Chọn dòng rồi dùng thao tác phía trên</span>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  const PHIEU_ACTIONS = {
+    "": "Chọn thao tác",
+    sua: "Sửa phiếu đã chọn",
+    huy: "Hủy phiếu đã chọn",
+    khoi_phuc: "Khôi phục phiếu đã chọn"
+  };
+  const STATS = [
+    { key: "", label: "Tổng số" },
+    { key: "con_han", label: "Còn hạn" },
+    { key: "het_han", label: "Hết hạn" },
+    { key: "huy", label: "Đã hủy" }
+  ];
+
+  let phieuItems = [];
+  let selected = new Set();
+  let editingStatus = "con_han";
+
+  function fillEdit(item, scroll) {
+    editingStatus = item.trang_thai === "huy" ? "huy" : "con_han";
+    document.querySelector("#edit-card").hidden = false;
+    document.querySelector("#edit-id").value = item.id;
+    document.querySelector("#edit-ma").textContent = item.ma;
+    document.querySelector("#edit-ten").value = item.ten;
+    document.querySelector("#edit-sdt").value = item.sdt;
+    document.querySelector("#edit-san-pham").value = item.san_pham;
+    document.querySelector("#edit-serial").value = item.serial;
+    document.querySelector("#edit-ngay").value = item.ngay_mua;
+    document.querySelector("#edit-thang").value = item.so_thang;
+    document.querySelector("#edit-ghi-chu").value = item.ghi_chu || "";
+    if (scroll) document.querySelector("#edit-form").scrollIntoView({ block: "start" });
+  }
+
+  function filteredPhieu() {
+    const query = normalizeSearch(document.querySelector("#phieu-search").value);
+    const status = document.querySelector("#phieu-filter-status").value;
+    return phieuItems.filter((item) => {
+      if (status && item.trang_thai_hieu_luc !== status) return false;
+      if (!query) return true;
+      return includesQuery([item.ma, item.ten, item.sdt, item.san_pham, item.serial, item.ghi_chu, item.trang_thai_nhan].join(" "), query);
+    });
+  }
+
+  function selectedPhieu() {
+    return phieuItems.filter((item) => selected.has(item.id));
+  }
+
+  function availableActions(items) {
+    if (!items.length) return [""];
+    const actions = [""];
+    if (items.length === 1) actions.push("sua");
+    if (items.every((item) => item.trang_thai !== "huy")) actions.push("huy");
+    if (items.every((item) => item.trang_thai === "huy")) actions.push("khoi_phuc");
+    return actions;
+  }
+
+  function refreshActionMenu() {
+    const items = selectedPhieu();
+    const select = document.querySelector("#phieu-action");
+    const current = select.value;
+    const options = availableActions(items).map((key) => [key, PHIEU_ACTIONS[key]]);
+    fillSelect(select, options, options.some(([key]) => key === current) ? current : "");
+    document.querySelector("#phieu-apply").disabled = !items.length || !select.value;
+    setSelectedCount(document.querySelector("#phieu-selected-count"), items.length);
+  }
+
+  function renderStats() {
+    const box = document.querySelector("#phieu-stats");
+    const current = document.querySelector("#phieu-filter-status").value;
+    box.replaceChildren();
+    for (const item of STATS) {
+      const count = item.key
+        ? phieuItems.filter((row) => row.trang_thai_hieu_luc === item.key).length
+        : phieuItems.length;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "stat-card" + (current === item.key ? " is-active" : "");
+      card.dataset.status = item.key;
+      card.append(el("p", "stat-card-label", item.label), el("p", "stat-card-value", count + " phiếu"));
+      box.append(card);
+    }
+  }
+
+  function renderPhieu() {
+    const body = document.querySelector("#phieu-body");
+    const master = document.querySelector("#phieu-check-all");
+    const items = filteredPhieu();
+    body.replaceChildren();
+    renderStats();
+    document.querySelector("#phieu-meta").textContent = "Hiển thị " + items.length + " / " + phieuItems.length;
+    document.querySelector("#phieu-foot").textContent = "Tổng phiếu đang lọc: " + items.length;
+    if (!items.length) {
+      body.append(emptyRow(9, phieuItems.length ? "Không có dòng khớp bộ lọc." : "Chưa có phiếu bảo hành."));
+      master.checked = false;
+      master.indeterminate = false;
+      refreshActionMenu();
+      return;
+    }
+    for (const item of items) {
+      const tr = document.createElement("tr");
+      tr.dataset.id = String(item.id);
+      tr.className = "cursor-pointer hover:bg-[#f8fafb]";
+      if (selected.has(item.id)) tr.classList.add("is-selected");
+      const checkCell = el("td", "check-col");
+      checkCell.dataset.label = "Chọn";
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "row-check";
+      check.value = String(item.id);
+      check.checked = selected.has(item.id);
+      checkCell.append(check);
+      const code = el("td");
+      code.dataset.label = "Mã";
+      code.append(el("strong", "", item.ma));
+      const name = el("td", "", item.ten);
+      name.dataset.label = "Khách";
+      const phone = el("td", "", item.sdt);
+      phone.dataset.label = "Số điện thoại";
+      const product = el("td", "", item.san_pham);
+      product.dataset.label = "Sản phẩm";
+      const serial = el("td", "", item.serial);
+      serial.dataset.label = "Serial";
+      const buy = el("td", "", fmtDate(item.ngay_mua));
+      buy.dataset.label = "Ngày mua";
+      const expiry = el("td");
+      expiry.dataset.label = "Hết hạn";
+      expiry.append(document.createTextNode(fmtDate(item.ngay_het_han)), el("div", "muted", item.so_thang + " tháng"));
+      const status = el("td");
+      status.dataset.label = "Trạng thái";
+      status.append(el("span", "badge badge-" + item.trang_thai_hieu_luc, item.trang_thai_nhan));
+      tr.append(checkCell, code, name, phone, product, serial, buy, expiry, status);
+      body.append(tr);
+    }
+    syncSelectAll(body, master);
+    refreshActionMenu();
+  }
+
+  async function load(keepId) {
+    const response = await fetch("/admin/api/phieu", { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMsg(typeof data.detail === "string" ? data.detail : "Không tải được dữ liệu.", "err");
+      return;
+    }
+    phieuItems = data.phieu;
+    selected = new Set([...selected].filter((id) => phieuItems.some((item) => item.id === id)));
+    const now = new Date();
+    document.querySelector("#phieu-updated").textContent =
+      "Cập nhật danh sách lần cuối lúc " +
+      String(now.getHours()).padStart(2, "0") + ":" +
+      String(now.getMinutes()).padStart(2, "0");
+    renderPhieu();
+    if (keepId) {
+      const item = phieuItems.find((row) => row.id === keepId);
+      if (item) fillEdit(item, false);
+    }
+  }
+
+  async function savePhieu(trangThai) {
+    const id = document.querySelector("#edit-id").value;
+    const response = await fetch("/admin/api/phieu/" + id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ten: document.querySelector("#edit-ten").value,
+        sdt: document.querySelector("#edit-sdt").value,
+        san_pham: document.querySelector("#edit-san-pham").value,
+        serial: document.querySelector("#edit-serial").value,
+        ngay_mua: document.querySelector("#edit-ngay").value,
+        so_thang: Number(document.querySelector("#edit-thang").value),
+        trang_thai: trangThai,
+        ghi_chu: document.querySelector("#edit-ghi-chu").value
+      })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Không lưu được phiếu.");
+    setMsg(data.message || "Đã lưu phiếu.", "ok");
+    await load(Number(id));
+  }
+
+  async function patchPhieuStatus(item, trangThai) {
+    const response = await fetch("/admin/api/phieu/" + item.id, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ten: item.ten, sdt: item.sdt, san_pham: item.san_pham, serial: item.serial,
+        ngay_mua: item.ngay_mua, so_thang: item.so_thang, trang_thai: trangThai, ghi_chu: item.ghi_chu || ""
+      })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Không lưu được phiếu.");
+  }
+
+  async function applyAction() {
+    const items = selectedPhieu();
+    const action = document.querySelector("#phieu-action").value;
+    if (!items.length || !action) {
+      setMsg("Hãy chọn dòng và thao tác.", "err");
+      return;
+    }
+    const button = document.querySelector("#phieu-apply");
+    button.disabled = true;
+    try {
+      if (action === "sua") {
+        fillEdit(items[0], true);
+        setMsg("Đang mở form sửa " + items[0].ma + ".", "ok");
+        return;
+      }
+      let ok = 0;
+      for (const item of items) {
+        await patchPhieuStatus(item, action === "huy" ? "huy" : "con_han");
+        ok += 1;
+      }
+      setMsg("Đã cập nhật " + ok + " phiếu.", "ok");
+      await load(null);
+    } catch (error) {
+      setMsg(error.message, "err");
+      await load(null);
+    } finally {
+      button.disabled = false;
+      refreshActionMenu();
+    }
+  }
+
+  document.querySelector("#phieu-body").addEventListener("change", (event) => {
+    const box = event.target.closest(".row-check");
+    if (!box) return;
+    const id = Number(box.value);
+    if (box.checked) selected.add(id);
+    else selected.delete(id);
+    box.closest("tr").classList.toggle("is-selected", box.checked);
+    syncSelectAll(document.querySelector("#phieu-body"), document.querySelector("#phieu-check-all"));
+    refreshActionMenu();
+  });
+
+  document.querySelector("#phieu-body").addEventListener("click", (event) => {
+    if (event.target.closest("input, a, button, label")) return;
+    const row = event.target.closest("tr[data-id]");
+    if (!row) return;
+    const box = row.querySelector(".row-check");
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  document.querySelector("#phieu-check-all").addEventListener("change", (event) => {
+    const visible = filteredPhieu();
+    if (event.target.checked) for (const item of visible) selected.add(item.id);
+    else for (const item of visible) selected.delete(item.id);
+    renderPhieu();
+  });
+
+  document.querySelector("#phieu-stats").addEventListener("click", (event) => {
+    const card = event.target.closest(".stat-card");
+    if (!card) return;
+    document.querySelector("#phieu-filter-status").value = card.dataset.status || "";
+    renderPhieu();
+  });
+
+  const search = document.querySelector("#phieu-search");
+  const globalSearch = document.querySelector("#admin-global-search");
+  search.addEventListener("input", () => { globalSearch.value = search.value; renderPhieu(); });
+  globalSearch.addEventListener("input", () => { search.value = globalSearch.value; renderPhieu(); });
+  document.querySelector("#phieu-filter-status").addEventListener("change", renderPhieu);
+  document.querySelector("#phieu-clear-filter").addEventListener("click", () => {
+    search.value = "";
+    globalSearch.value = "";
+    document.querySelector("#phieu-filter-status").value = "";
+    renderPhieu();
+  });
+  document.querySelector("#phieu-action").addEventListener("change", () => {
+    document.querySelector("#phieu-apply").disabled = !selected.size || !document.querySelector("#phieu-action").value;
+  });
+  document.querySelector("#phieu-apply").addEventListener("click", applyAction);
+  document.querySelector("#edit-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try { await savePhieu(editingStatus); } catch (error) { setMsg(error.message, "err"); }
+  });
+  document.querySelector("#edit-cancel").addEventListener("click", () => {
+    document.querySelector("#edit-card").hidden = true;
+  });
+  fillSelect(document.querySelector("#phieu-action"), [[ "", PHIEU_ACTIONS[""] ]], "");
+  load(null);
+</script>
+{% endblock %}

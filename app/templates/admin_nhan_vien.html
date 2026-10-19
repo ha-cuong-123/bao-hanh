@@ -1,0 +1,195 @@
+{% extends "admin_base.html" %}
+{% block title %}Quản lý nhân viên{% endblock %}
+{% block content %}
+<div>
+  <h1 class="admin-page-title">Quản lý nhân viên</h1>
+  <p class="admin-page-sub">Tài khoản đăng nhập, hồ sơ và vai trò phân quyền</p>
+</div>
+
+{% include "partials/settings_nav.html" %}
+
+<section class="card mt-3 sm:mt-4" id="settings-form-card" hidden>
+  <form id="settings-form">
+    <h2 class="card-title" id="settings-form-title">Thêm nhân viên</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field" for="f-ma">Mã (để trống sẽ tự tạo)</label>
+        <input class="control" id="f-ma" maxlength="40">
+      </div>
+      <div>
+        <label class="field" for="f-ten">Họ tên</label>
+        <input class="control" id="f-ten" maxlength="120" required>
+      </div>
+      <div>
+        <label class="field" for="f-tai-khoan">Tài khoản đăng nhập</label>
+        <input class="control" id="f-tai-khoan" maxlength="40" required autocomplete="off">
+      </div>
+      <div>
+        <label class="field" for="f-mat-khau">Mật khẩu</label>
+        <input class="control" id="f-mat-khau" type="password" maxlength="72" autocomplete="new-password">
+        <p class="muted mt-1 text-xs" id="f-mat-khau-hint">Bắt buộc khi tạo mới; để trống nếu giữ mật khẩu cũ.</p>
+      </div>
+      <div>
+        <label class="field" for="f-sdt">Số điện thoại</label>
+        <input class="control" id="f-sdt" maxlength="20">
+      </div>
+      <div>
+        <label class="field" for="f-email">Email</label>
+        <input class="control" id="f-email" maxlength="120">
+      </div>
+      <div>
+        <label class="field" for="f-chuc-vu">Chức vụ</label>
+        <input class="control" id="f-chuc-vu" maxlength="80">
+      </div>
+      <div>
+        <label class="field" for="f-vai-tro">Vai trò</label>
+        <select class="control" id="f-vai-tro">
+          <option value="">Chưa gán</option>
+        </select>
+      </div>
+      <div>
+        <label class="field" for="f-tt">Trạng thái</label>
+        <select class="control" id="f-tt">
+          <option value="active">Đang dùng</option>
+          <option value="ngung">Ngưng</option>
+        </select>
+      </div>
+      <div class="span-2 actions">
+        <button class="btn btn-sm" type="submit">Lưu</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="settings-cancel">Đóng</button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="admin-toolbar mt-3">
+  <div class="admin-filters">
+    <input class="control" id="settings-search" type="search" placeholder="Tìm mã, tên, SĐT, chức vụ..." autocomplete="off">
+  </div>
+  <div class="admin-actions">
+    <button type="button" class="btn btn-sm" id="settings-add">Thêm nhân viên</button>
+  </div>
+</section>
+
+<section class="admin-panel">
+  <div class="admin-panel-head">
+    <strong>Danh sách nhân viên</strong>
+    <span class="muted" id="settings-meta">Hiển thị 0 / 0</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table responsive-table">
+      <thead>
+        <tr>
+          <th>Mã</th>
+          <th>Họ tên</th>
+          <th>Tài khoản</th>
+          <th>SĐT</th>
+          <th>Chức vụ</th>
+          <th>Vai trò</th>
+          <th>Trạng thái</th>
+          <th class="w-36">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="settings-body"></tbody>
+    </table>
+  </div>
+  <div class="admin-panel-foot">
+    <span id="settings-foot">Tổng: 0</span>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/settings_crud.js"></script>
+<script>
+  let roles = [];
+
+  function syncRoleSelect(selected) {
+    const select = document.querySelector("#f-vai-tro");
+    fillSelect(
+      select,
+      [["", "Chưa gán"], ...roles.map((role) => [String(role.id), role.ten])],
+      selected == null ? "" : String(selected)
+    );
+  }
+
+  const crud = bindSettingsForm({
+    listUrl: "/admin/api/nhan-vien",
+    createTitle: "Thêm nhân viên",
+    editTitle: "Sửa nhân viên",
+    emptyText: "Chưa có nhân viên.",
+    colSpan: 8,
+    mapList: (data) => data.nhan_vien || [],
+    afterLoad(data) {
+      roles = data.vai_tro || [];
+      syncRoleSelect("");
+    },
+    onReset(form) {
+      syncRoleSelect("");
+      form.querySelector("#f-mat-khau").required = true;
+      document.querySelector("#f-mat-khau-hint").textContent = "Bắt buộc khi tạo mới; để trống nếu giữ mật khẩu cũ.";
+    },
+    searchBlob: (item) => [item.ma, item.ten, item.tai_khoan, item.sdt, item.email, item.chuc_vu, item.vai_tro_ten].join(" "),
+    fill(form, item) {
+      form.querySelector("#f-ma").value = item.ma || "";
+      form.querySelector("#f-ten").value = item.ten || "";
+      form.querySelector("#f-tai-khoan").value = item.tai_khoan || "";
+      form.querySelector("#f-mat-khau").value = "";
+      form.querySelector("#f-mat-khau").required = false;
+      document.querySelector("#f-mat-khau-hint").textContent = "Để trống nếu giữ mật khẩu hiện tại.";
+      form.querySelector("#f-sdt").value = item.sdt || "";
+      form.querySelector("#f-email").value = item.email || "";
+      form.querySelector("#f-chuc-vu").value = item.chuc_vu || "";
+      form.querySelector("#f-tt").value = item.trang_thai || "active";
+      syncRoleSelect(item.vai_tro_id);
+    },
+    payload(form) {
+      const role = form.querySelector("#f-vai-tro").value;
+      return {
+        ma: form.querySelector("#f-ma").value.trim(),
+        ten: form.querySelector("#f-ten").value.trim(),
+        tai_khoan: form.querySelector("#f-tai-khoan").value.trim(),
+        mat_khau: form.querySelector("#f-mat-khau").value,
+        sdt: form.querySelector("#f-sdt").value.trim(),
+        email: form.querySelector("#f-email").value.trim(),
+        chuc_vu: form.querySelector("#f-chuc-vu").value.trim(),
+        vai_tro_id: role ? Number(role) : null,
+        trang_thai: form.querySelector("#f-tt").value
+      };
+    },
+    row(item) {
+      const tr = document.createElement("tr");
+      const cells = [
+        ["Mã", item.ma],
+        ["Họ tên", item.ten],
+        ["Tài khoản", item.tai_khoan || "—"],
+        ["SĐT", item.sdt || "—"],
+        ["Chức vụ", item.chuc_vu || "—"],
+        ["Vai trò", item.vai_tro_ten || "—"]
+      ];
+      for (const [label, value] of cells) {
+        const td = el("td", "", value);
+        td.dataset.label = label;
+        tr.append(td);
+      }
+      const tt = el("td");
+      tt.dataset.label = "Trạng thái";
+      tt.append(el("span", "badge " + (item.trang_thai === "active" ? "badge-con_han" : "badge-huy"), statusLabel(item.trang_thai)));
+      const actions = el("td", "action-cell");
+      actions.dataset.label = "Thao tác";
+      const edit = el("button", "btn btn-secondary btn-sm", "Sửa");
+      edit.type = "button";
+      edit.dataset.edit = String(item.id);
+      const del = el("button", "btn btn-danger btn-sm", "Xóa");
+      del.type = "button";
+      del.dataset.del = String(item.id);
+      del.dataset.label = "nhân viên " + item.ma;
+      const wrap = el("div", "actions");
+      wrap.append(edit, del);
+      actions.append(wrap);
+      tr.append(tt, actions);
+      return tr;
+    }
+  });
+  crud.load();
+</script>
+{% endblock %}

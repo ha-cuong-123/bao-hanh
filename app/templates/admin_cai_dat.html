@@ -1,0 +1,55 @@
+{% extends "admin_base.html" %}
+{% block title %}Cài đặt{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="admin-page-title">Cài đặt</h1>
+    <p class="admin-page-sub">Quản lý danh mục dùng chung cho hệ thống bảo hành</p>
+  </div>
+</div>
+
+{% include "partials/settings_nav.html" %}
+
+<section class="settings-grid" aria-label="Các mục cài đặt">
+  {% if 'san_pham_ql' in perms %}
+  <a class="settings-card" href="/admin/cai-dat/san-pham">
+    <span class="settings-card-icon">SP</span>
+    <span class="settings-card-body">
+      <strong>Quản lý sản phẩm</strong>
+      <span>Danh mục sản phẩm và thời hạn bảo hành mặc định</span>
+      <em>{{ counts.san_pham }} mục</em>
+    </span>
+  </a>
+  {% endif %}
+  {% if 'nhan_vien_ql' in perms %}
+  <a class="settings-card" href="/admin/cai-dat/nhan-vien">
+    <span class="settings-card-icon">NV</span>
+    <span class="settings-card-body">
+      <strong>Quản lý nhân viên</strong>
+      <span>Tài khoản đăng nhập và vai trò gắn kèm</span>
+      <em>{{ counts.nhan_vien }} mục</em>
+    </span>
+  </a>
+  {% endif %}
+  {% if 'khach_hang_ql' in perms %}
+  <a class="settings-card" href="/admin/cai-dat/khach-hang">
+    <span class="settings-card-icon">KH</span>
+    <span class="settings-card-body">
+      <strong>Quản lý khách hàng</strong>
+      <span>Danh bạ khách hàng bảo hành</span>
+      <em>{{ counts.khach_hang }} mục</em>
+    </span>
+  </a>
+  {% endif %}
+  {% if 'phan_quyen_ql' in perms %}
+  <a class="settings-card" href="/admin/cai-dat/phan-quyen">
+    <span class="settings-card-icon">PQ</span>
+    <span class="settings-card-body">
+      <strong>Quản lý phân quyền</strong>
+      <span>Vai trò và quyền truy cập chức năng</span>
+      <em>{{ counts.vai_tro }} vai trò</em>
+    </span>
+  </a>
+  {% endif %}
+</section>
+{% endblock %}

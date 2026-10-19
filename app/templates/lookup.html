@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Tra cứu tình trạng{% endblock %}
+{% block heading %}Tra cứu tình trạng{% endblock %}
+{% block content %}
+<section class="card">
+  <h2 class="card-title">Tra cứu tình trạng</h2>
+  <p class="lead">Nhập mã phiếu yêu cầu, số điện thoại hoặc mã vận đơn để xem đã sửa xong chưa và đã gửi trả chưa.</p>
+  <form id="lookup-form" class="grid gap-1">
+    <label class="field" for="q">Mã phiếu, số điện thoại hoặc mã vận đơn</label>
+    <input class="control" id="q" name="q" maxlength="80" required placeholder="Ví dụ YC-0001, 0901234567, VTP123456">
+    <button class="btn" type="submit">Tra cứu</button>
+  </form>
+  <div id="lookup-result" class="mt-3" aria-live="polite"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelector("#lookup-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const box = document.querySelector("#lookup-result");
+    const button = event.currentTarget.querySelector("button");
+    const q = document.querySelector("#q").value.trim();
+    if (!q) {
+      show(box, "Hãy nhập mã phiếu yêu cầu, số điện thoại hoặc mã vận đơn.", "err");
+      return;
+    }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/theo-doi?q=" + encodeURIComponent(q));
+      if (!response.ok) throw new Error(await errorText(response));
+      const data = await response.json();
+      box.replaceChildren();
+      if (!data.items.length) {
+        show(box, "Không tìm thấy phiếu yêu cầu bảo hành.", "empty");
+        return;
+      }
+      for (const item of data.items) box.append(renderTheoDoi(item));
+    } catch (error) {
+      show(box, error.message || "Không kết nối được máy chủ.", "err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  const preset = new URLSearchParams(location.search).get("q");
+  if (preset) {
+    document.querySelector("#q").value = preset;
+    document.querySelector("#lookup-form").requestSubmit();
+  }
+</script>
+{% endblock %}

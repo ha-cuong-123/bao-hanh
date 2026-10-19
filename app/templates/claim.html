@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Gửi yêu cầu bảo hành{% endblock %}
+{% block heading %}Gửi yêu cầu bảo hành{% endblock %}
+{% block content %}
+<section class="card">
+  <h2 class="card-title">Gửi yêu cầu bảo hành</h2>
+  <p class="lead">Điền thông tin liên hệ và sản phẩm cần bảo hành hoặc sửa. Có thể đính kèm từ 1 đến 3 ảnh hoặc video, mỗi tệp tối đa 20 MB.</p>
+  <form id="claim-form" class="grid gap-1">
+    <label class="field" for="claim-ten">Tên</label>
+    <input class="control" id="claim-ten" name="ten" maxlength="120" required>
+    <label class="field" for="claim-sdt">Số điện thoại</label>
+    <input class="control" id="claim-sdt" name="sdt" inputmode="tel" maxlength="20" required placeholder="0901234567">
+    {% with prefix="claim", input_id="claim-dia-chi", name="dia_chi", required=true %}
+      {% include "partials/address_picker.html" %}
+    {% endwith %}
+    <label class="field" for="claim-san-pham-input">Sản phẩm cần bảo hành / sửa</label>
+    <div class="search-select" id="claim-san-pham-wrap" data-search-root>
+      <input type="hidden" name="san_pham" id="claim-san-pham" data-search-value required>
+      <input
+        class="control"
+        id="claim-san-pham-input"
+        type="search"
+        data-search-input
+        placeholder="Gõ để tìm và chọn sản phẩm..."
+        autocomplete="off"
+        required
+      >
+      <div class="search-select-panel" data-search-panel hidden>
+        <div class="search-select-list" data-search-list role="listbox"></div>
+      </div>
+    </div>
+    <p class="muted" id="claim-san-pham-note">Danh mục lấy từ Cài đặt sản phẩm của quản trị.</p>
+    <label class="field" for="mo-ta">Mô tả lỗi</label>
+    <textarea class="control" id="mo-ta" name="mo_ta" minlength="5" maxlength="2000" required></textarea>
+    <label class="field" for="tep">Ảnh hoặc video</label>
+    <input class="control" id="tep" name="tep" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mov" multiple>
+    <p class="muted" id="tep-note">Không bắt buộc. Nếu gửi thì từ 1 đến 3 tệp.</p>
+    <button class="btn" type="submit">Gửi yêu cầu</button>
+  </form>
+  <div id="claim-result" class="mt-3 grid gap-2" aria-live="polite"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/address.js"></script>
+<script src="/static/search_select.js"></script>
+<script>
+  const claimAddress = new AddressPicker("#claim-form [data-address-root]");
+  const productNote = document.querySelector("#claim-san-pham-note");
+  const productPicker = new SearchSelect("#claim-san-pham-wrap", {
+    emptyText: "Không tìm thấy sản phẩm khớp.",
+    noDataText: "Chưa có sản phẩm trong danh mục."
+  });
+
+  async function loadProducts() {
+    try {
+      const response = await fetch("/api/san-pham", { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Không tải được danh mục.");
+      const items = (data.san_pham || []).map((item) => ({
+        value: item.ten,
+        label: item.ten,
+        meta: item.ma || ""
+      }));
+      productPicker.setItems(items);
+      productNote.textContent = items.length
+        ? "Gõ tên sản phẩm để tìm nhanh trong danh mục Cài đặt."
+        : "Chưa có sản phẩm đang dùng. Quản trị viên hãy thêm trong Cài đặt → Sản phẩm.";
+    } catch (error) {
+      productPicker.setItems([]);
+      productNote.textContent = error.message || "Không tải được danh mục sản phẩm.";
+    }
+  }
+
+  loadProducts();
+
+  const fileInput = document.querySelector("#tep");
+  fileInput.addEventListener("change", () => {
+    const note = document.querySelector("#tep-note");
+    const count = fileInput.files.length;
+    if (count > 3) {
+      note.textContent = "Chỉ chọn tối đa 3 ảnh hoặc video.";
+      return;
+    }
+    note.textContent = count
+      ? "Đã chọn " + count + " tệp."
+      : "Không bắt buộc. Nếu gửi thì từ 1 đến 3 tệp.";
+  });
+
+  document.querySelector("#claim-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const box = document.querySelector("#claim-result");
+    const button = form.querySelector("button[type=submit]");
+    claimAddress.compose();
+    if (!claimAddress.validate(true)) {
+      show(box, "Hãy nhập đầy đủ địa chỉ.", "err");
+      return;
+    }
+    productPicker.commitOrClear();
+    if (!productPicker.getValue()) {
+      show(box, "Hãy chọn sản phẩm cần bảo hành / sửa trong danh mục.", "err");
+      return;
+    }
+    const files = fileInput.files;
+    if (files.length > 3) {
+      show(box, "Chỉ gửi được tối đa 3 ảnh hoặc video.", "err");
+      return;
+    }
+    for (const file of files) {
+      if (file.size > 20 * 1024 * 1024) {
+        show(box, "Mỗi ảnh hoặc video tối đa 20 MB.", "err");
+        return;
+      }
+    }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/claims", { method: "POST", body: new FormData(form) });
+      if (!response.ok) throw new Error(await errorText(response));
+      const data = await response.json();
+      box.replaceChildren();
+      box.append(el("p", "msg msg-ok", data.message));
+      if (data.tiep) {
+        const link = document.createElement("a");
+        link.className = "font-semibold text-green underline";
+        link.href = data.tiep;
+        link.textContent = "Xác nhận đã gửi hàng " + data.ma;
+        box.append(link);
+      }
+      form.reset();
+      claimAddress.setValue("");
+      productPicker.clear();
+      document.querySelector("#tep-note").textContent = "Không bắt buộc. Nếu gửi thì từ 1 đến 3 tệp.";
+    } catch (error) {
+      show(box, error.message || "Không kết nối được máy chủ.", "err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

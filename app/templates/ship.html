@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Xác nhận gửi hàng{% endblock %}
+{% block heading %}Xác nhận đã gửi hàng{% endblock %}
+{% block content %}
+<section class="card">
+  {% if not claim %}
+  <h2 class="card-title">Không tìm thấy phiếu</h2>
+  <p class="lead">Mã phiếu không đúng. Hãy mở lại liên kết sau khi tạo yêu cầu.</p>
+  {% elif not claim.co_the_gui %}
+  <h2 class="card-title">{{ claim.ma }}</h2>
+  <p class="lead">Phiếu này đã được xác nhận gửi hàng. Bạn có thể theo dõi tình trạng sửa và gửi trả.</p>
+  <p><a class="font-semibold text-green underline" href="/?q={{ claim.ma }}">Xem tình trạng {{ claim.ma }}</a></p>
+  {% else %}
+  <h2 class="card-title">{{ claim.ma }}</h2>
+  <p class="lead">{{ claim.ten }} — {{ claim.san_pham }}. Điền đơn vị vận chuyển, mã vận đơn và 1 đến 3 ảnh kiện hàng.</p>
+  <form id="ship-form" class="grid gap-1">
+    <label class="field" for="don-vi">Đơn vị vận chuyển</label>
+    <select class="control" id="don-vi" name="don_vi" required>
+      <option value="">Chọn đơn vị</option>
+      <option>Viettel Post</option>
+      <option>GHN</option>
+      <option>GHTK</option>
+      <option>J&amp;T</option>
+      <option>Vietnam Post</option>
+      <option value="Khác">Khác</option>
+    </select>
+    <label class="field" for="don-vi-khac" id="don-vi-khac-label" hidden>Tên đơn vị khác</label>
+    <input class="control" id="don-vi-khac" name="don_vi_khac" maxlength="80" hidden>
+    <label class="field" for="van-don">Mã vận đơn</label>
+    <input class="control" id="van-don" name="van_don" maxlength="40" required placeholder="Ví dụ VTP123456789">
+    <label class="field" for="kien">Ảnh kiện hàng</label>
+    <input class="control" id="kien" name="kien" type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" multiple required>
+    <p class="muted" id="kien-note">Bắt buộc từ 1 đến 3 ảnh, mỗi ảnh tối đa 20 MB.</p>
+    <button class="btn" type="submit">Xác nhận đã gửi</button>
+  </form>
+  <div id="ship-result" class="mt-3 grid gap-2" aria-live="polite"></div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+{% if claim and claim.co_the_gui %}
+<script>
+  const carrier = document.querySelector("#don-vi");
+  const other = document.querySelector("#don-vi-khac");
+  const otherLabel = document.querySelector("#don-vi-khac-label");
+  const photos = document.querySelector("#kien");
+  carrier.addEventListener("change", () => {
+    const custom = carrier.value === "Khác";
+    other.hidden = !custom;
+    otherLabel.hidden = !custom;
+    other.required = custom;
+  });
+  photos.addEventListener("change", () => {
+    const note = document.querySelector("#kien-note");
+    const count = photos.files.length;
+    note.textContent = count
+      ? "Đã chọn " + count + " ảnh."
+      : "Bắt buộc từ 1 đến 3 ảnh, mỗi ảnh tối đa 20 MB.";
+  });
+  document.querySelector("#ship-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const box = document.querySelector("#ship-result");
+    const button = form.querySelector("button");
+    const files = photos.files;
+    if (files.length < 1 || files.length > 3) {
+      show(box, "Hãy gửi từ 1 đến 3 ảnh kiện hàng.", "err");
+      return;
+    }
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) {
+        show(box, "Ảnh kiện hàng chỉ nhận JPG, PNG, WEBP hoặc GIF.", "err");
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        show(box, "Mỗi ảnh tối đa 20 MB.", "err");
+        return;
+      }
+    }
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/yeu-cau/{{ claim.ma }}/gui-hang", {
+        method: "POST",
+        body: new FormData(form)
+      });
+      if (!response.ok) throw new Error(await errorText(response));
+      const data = await response.json();
+      box.replaceChildren();
+      box.append(el("p", "msg msg-ok", data.message));
+      const link = document.createElement("a");
+      link.className = "font-semibold text-green underline";
+      link.href = "/?q={{ claim.ma }}";
+      link.textContent = "Theo dõi tình trạng {{ claim.ma }}";
+      box.append(link);
+      form.hidden = true;
+    } catch (error) {
+      show(box, error.message || "Không kết nối được máy chủ.", "err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

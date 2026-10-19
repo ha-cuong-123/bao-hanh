@@ -1,0 +1,573 @@
+{% extends "admin_base.html" %}
+{% block title %}Quản lý yêu cầu bảo hành{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="admin-page-title">Quản lý yêu cầu bảo hành</h1>
+    <p class="admin-page-sub" id="claim-updated">Đang tải danh sách...</p>
+  </div>
+</div>
+
+<section class="admin-toolbar">
+  <div class="admin-filters">
+    <input class="control" id="claim-search" type="search" placeholder="Tìm mã phiếu, số điện thoại, tên..." autocomplete="off">
+    <select class="control" id="claim-filter-status">
+      <option value="">Tất cả tình trạng</option>
+      <option value="cho_gui">Chờ gửi hàng</option>
+      <option value="da_gui">Đã gửi hàng</option>
+      <option value="da_nhan">Đã nhận hàng</option>
+      <option value="dang_sua">Đang sửa</option>
+      <option value="sua_xong">Đã sửa xong</option>
+      <option value="da_gui_lai">Đã gửi lại</option>
+      <option value="tu_choi">Từ chối</option>
+    </select>
+    <select class="control" id="claim-filter-ship">
+      <option value="">Tất cả vận chuyển</option>
+      <option value="chua_gui">Chưa có mã gửi đi</option>
+      <option value="da_gui">Đã có mã gửi đi</option>
+      <option value="da_tra">Đã có mã Viettel trả</option>
+    </select>
+    <button type="button" class="btn btn-secondary btn-sm" id="claim-clear-filter">Xóa lọc</button>
+  </div>
+  <div class="admin-actions">
+    {% if 'xuat_csv' in perms %}
+    <a class="btn btn-sm btn-excel" href="/admin/export.csv">Xuất Excel / CSV</a>
+    {% endif %}
+    <button type="button" class="btn btn-sm btn-dark" id="claim-refresh">Làm mới</button>
+  </div>
+</section>
+
+<section class="stat-strip" id="claim-stats" aria-label="Thống kê tình trạng"></section>
+
+<section class="admin-panel" id="claim-panel">
+  <div class="admin-panel-head">
+    <strong>Danh sách yêu cầu</strong>
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div class="view-switch" role="group" aria-label="Hình thức hiển thị">
+        <button type="button" class="view-switch-btn is-active" data-view="list" id="claim-view-list">Dạng danh sách</button>
+        <button type="button" class="view-switch-btn" data-view="kanban" id="claim-view-kanban">Dạng kanban</button>
+      </div>
+      <span class="muted" id="claim-meta">Hiển thị 0 / 0</span>
+    </div>
+  </div>
+  <div id="claim-list-view" class="table-wrap">
+    <table class="data-table claim-table responsive-table">
+      <thead>
+        <tr>
+          <th class="w-28">Mã phiếu</th>
+          <th>Người gửi</th>
+          <th class="w-36">Số điện thoại</th>
+          <th class="w-40">Tình trạng</th>
+          <th class="w-28">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="claim-body"></tbody>
+    </table>
+  </div>
+  <div id="claim-kanban-view" class="kanban-board" hidden></div>
+  <div class="admin-panel-foot">
+    <span id="claim-foot">Tổng yêu cầu: 0</span>
+    <span id="claim-foot-hint">Bấm vào dòng để xem chi tiết</span>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  const CLAIM_ACTIONS = {
+    nhan: "Xác nhận đã nhận hàng",
+    dang_sua: "Đặt tình trạng đang sửa",
+    sua_xong: "Đặt tình trạng đã sửa xong",
+    gui_lai: "Xác nhận gửi lại (Viettel)",
+    tu_choi: "Từ chối",
+    ghi_chu: "Cập nhật ghi chú"
+  };
+
+  const STATS = [
+    { key: "", label: "Tổng số" },
+    { key: "cho_gui", label: "Chờ gửi" },
+    { key: "da_gui", label: "Đã gửi" },
+    { key: "dang_sua", label: "Đang sửa" },
+    { key: "sua_xong", label: "Sửa xong" },
+    { key: "da_gui_lai", label: "Đã gửi lại" }
+  ];
+
+  const KANBAN_COLS = [
+    { key: "cho_gui", label: "Chờ gửi" },
+    { key: "da_gui", label: "Đã gửi" },
+    { key: "da_nhan", label: "Đã nhận" },
+    { key: "dang_sua", label: "Đang sửa" },
+    { key: "sua_xong", label: "Sửa xong" },
+    { key: "da_gui_lai", label: "Đã gửi lại" },
+    { key: "tu_choi", label: "Từ chối" }
+  ];
+
+  const VIEW_KEY = "bh-claim-view";
+  let claimItems = [];
+  let openId = null;
+  let viewMode = localStorage.getItem(VIEW_KEY) === "kanban" ? "kanban" : "list";
+
+  function actionsFor(item) {
+    const actions = [];
+    if (item.trang_thai === "cho_gui" || item.trang_thai === "da_gui") actions.push("nhan");
+    if (item.trang_thai === "da_nhan" || item.trang_thai === "dang_sua" || item.trang_thai === "sua_xong") {
+      actions.push("dang_sua", "sua_xong");
+    }
+    if (item.trang_thai === "sua_xong") actions.push("gui_lai");
+    if (item.trang_thai !== "da_gui_lai" && item.trang_thai !== "tu_choi") actions.push("tu_choi");
+    actions.push("ghi_chu");
+    return actions;
+  }
+
+  function mediaBlock(files) {
+    if (!files.length) return el("p", "muted", "Không có ảnh / video.");
+    const list = el("div", "thumb-list");
+    for (const file of files) {
+      const wrap = el("div", "thumb-item");
+      wrap.append(el("span", "muted text-[0.72rem]", file.nhom === "kien" ? "Kiện" : "Lỗi"));
+      if ((file.loai || "").startsWith("video/")) {
+        const video = document.createElement("video");
+        video.className = "media-thumb";
+        video.src = "/admin/tep/" + file.id;
+        video.muted = true;
+        video.preload = "metadata";
+        wrap.append(video);
+      } else {
+        const image = document.createElement("img");
+        image.className = "media-thumb";
+        image.alt = file.ten_goc || "Ảnh";
+        image.src = "/admin/tep/" + file.id;
+        wrap.append(image);
+      }
+      list.append(wrap);
+    }
+    return list;
+  }
+
+  function detailPanel(item) {
+    const panel = el("div", "claim-detail");
+    const grid = el("div", "detail-grid");
+    function field(label, value) {
+      const box = el("div", "detail-field");
+      box.append(el("span", "", label), el("strong", "", value || "—"));
+      grid.append(box);
+    }
+    field("Địa chỉ", item.dia_chi);
+    field("Sản phẩm", item.san_pham || item.san_pham_phieu);
+    field("Mô tả lỗi", item.mo_ta);
+    field("Đơn vị vận chuyển", item.don_vi_gui);
+    field("Mã vận đơn gửi đi", item.van_don_gui);
+    if (item.van_don_tra) {
+      const box = el("div", "detail-field");
+      const link = document.createElement("a");
+      link.className = "font-medium text-green underline";
+      link.href = item.link_viettel;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = item.van_don_tra;
+      box.append(el("span", "", "Mã Viettel gửi lại"), link);
+      grid.append(box);
+    } else {
+      field("Mã Viettel gửi lại", "");
+    }
+    field("Ghi chú", item.ghi_chu);
+    field("Ngày tạo", fmtWhen(item.created_at));
+    panel.append(grid);
+    panel.append(el("h3", "m-0 text-sm font-semibold", "Ảnh / video"), mediaBlock(item.tep || []));
+
+    const actions = el("div", "detail-actions");
+    actions.append(el("h3", "m-0 text-sm font-semibold", "Thao tác"));
+    const select = document.createElement("select");
+    select.className = "control row-action-select";
+    fillSelect(select, [["", "Chọn thao tác"], ...actionsFor(item).map((key) => [key, CLAIM_ACTIONS[key]])], "");
+    const note = document.createElement("input");
+    note.className = "control row-action-note";
+    note.maxLength = 500;
+    note.placeholder = "Ghi chú kèm thao tác";
+    note.value = item.ghi_chu || "";
+    const tracking = document.createElement("input");
+    tracking.className = "control row-action-tracking";
+    tracking.maxLength = 40;
+    tracking.placeholder = "Mã vận đơn Viettel";
+    tracking.hidden = true;
+    const apply = el("button", "btn btn-sm row-action-apply", "Áp dụng");
+    apply.type = "button";
+    apply.disabled = true;
+    actions.append(select, note, tracking, apply);
+    panel.append(actions);
+    return panel;
+  }
+
+  function actionMenu(item) {
+    const wrap = el("div", "row-actions");
+    const toggle = el("button", "btn btn-secondary btn-sm row-action-toggle w-full", "Thao tác");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    const panel = el("div", "row-action-panel");
+    panel.hidden = true;
+    const select = document.createElement("select");
+    select.className = "control row-action-select";
+    fillSelect(select, [["", "Chọn thao tác"], ...actionsFor(item).map((key) => [key, CLAIM_ACTIONS[key]])], "");
+    const note = document.createElement("input");
+    note.className = "control row-action-note";
+    note.maxLength = 500;
+    note.placeholder = "Ghi chú";
+    note.value = item.ghi_chu || "";
+    const tracking = document.createElement("input");
+    tracking.className = "control row-action-tracking";
+    tracking.maxLength = 40;
+    tracking.placeholder = "Mã vận đơn Viettel";
+    tracking.hidden = true;
+    const apply = el("button", "btn btn-sm row-action-apply", "Áp dụng");
+    apply.type = "button";
+    apply.disabled = true;
+    panel.append(select, note, tracking, apply);
+    wrap.append(toggle, panel);
+    return wrap;
+  }
+
+  function filteredClaims() {
+    const query = normalizeSearch(document.querySelector("#claim-search").value);
+    const status = document.querySelector("#claim-filter-status").value;
+    const ship = document.querySelector("#claim-filter-ship").value;
+    return claimItems.filter((item) => {
+      if (status && item.trang_thai !== status) return false;
+      if (ship === "chua_gui" && item.van_don_gui) return false;
+      if (ship === "da_gui" && !item.van_don_gui) return false;
+      if (ship === "da_tra" && !item.van_don_tra) return false;
+      if (!query) return true;
+      const blob = [
+        item.ma_yc, item.ten, item.ten_phieu, item.sdt, item.dia_chi, item.mo_ta,
+        item.don_vi_gui, item.van_don_gui, item.van_don_tra, item.ghi_chu, item.trang_thai_nhan
+      ].join(" ");
+      return includesQuery(blob, query);
+    });
+  }
+
+  function claimHostId(node) {
+    const host = node.closest("[data-id]");
+    if (host?.dataset.id) return Number(host.dataset.id);
+    const row = node.closest("tr");
+    if (row?.dataset.for) return Number(row.dataset.for);
+    if (row?.previousElementSibling?.dataset.id) return Number(row.previousElementSibling.dataset.id);
+    return NaN;
+  }
+
+  function setView(mode) {
+    viewMode = mode === "kanban" ? "kanban" : "list";
+    localStorage.setItem(VIEW_KEY, viewMode);
+    document.querySelectorAll(".view-switch-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.view === viewMode);
+    });
+    document.querySelector("#claim-list-view").hidden = viewMode !== "list";
+    document.querySelector("#claim-kanban-view").hidden = viewMode !== "kanban";
+    document.querySelector("#claim-foot-hint").textContent =
+      viewMode === "kanban"
+        ? "Bấm thẻ hoặc “Xem chi tiết” để mở rộng"
+        : "Bấm vào dòng để xem chi tiết";
+    renderClaims();
+  }
+
+  function renderStats() {
+    const box = document.querySelector("#claim-stats");
+    const current = document.querySelector("#claim-filter-status").value;
+    box.replaceChildren();
+    for (const item of STATS) {
+      const count = item.key
+        ? claimItems.filter((row) => row.trang_thai === item.key).length
+        : claimItems.length;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "stat-card" + (current === item.key ? " is-active" : "");
+      card.dataset.status = item.key;
+      card.append(
+        el("p", "stat-card-label", item.label),
+        el("p", "stat-card-value", count + " yêu cầu")
+      );
+      box.append(card);
+    }
+  }
+
+  function renderList(items) {
+    const body = document.querySelector("#claim-body");
+    body.replaceChildren();
+    if (!items.length) {
+      body.append(emptyRow(5, claimItems.length ? "Không có dòng khớp bộ lọc." : "Chưa có yêu cầu."));
+      return;
+    }
+    for (const item of items) {
+      const tr = document.createElement("tr");
+      tr.className = "claim-row";
+      tr.dataset.id = String(item.id);
+      if (openId === item.id) tr.classList.add("is-open");
+
+      const code = el("td");
+      code.dataset.label = "Mã phiếu";
+      const stack = el("div", "code-stack text-left");
+      stack.append(el("strong", "", item.ma_yc || ""));
+      const detailLink = el("button", "link-detail", "Xem chi tiết");
+      detailLink.type = "button";
+      stack.append(detailLink);
+      code.append(stack);
+
+      const name = el("td", "", item.ten || item.ten_phieu || "—");
+      name.dataset.label = "Người gửi";
+      const phone = el("td", "", item.sdt || "—");
+      phone.dataset.label = "Số điện thoại";
+
+      const status = el("td");
+      status.dataset.label = "Tình trạng";
+      status.append(el("span", "badge badge-" + item.trang_thai, item.trang_thai_nhan));
+
+      const action = el("td", "action-cell");
+      action.dataset.label = "Thao tác";
+      action.append(actionMenu(item));
+
+      tr.append(code, name, phone, status, action);
+      body.append(tr);
+
+      if (openId === item.id) {
+        const detail = document.createElement("tr");
+        detail.className = "claim-detail-row";
+        detail.dataset.for = String(item.id);
+        const cell = document.createElement("td");
+        cell.colSpan = 5;
+        cell.append(detailPanel(item));
+        detail.append(cell);
+        body.append(detail);
+      }
+    }
+  }
+
+  function kanbanCard(item) {
+    const card = el("article", "kanban-card" + (openId === item.id ? " is-open" : ""));
+    card.dataset.id = String(item.id);
+
+    const top = el("div", "kanban-card-top");
+    const left = el("div", "min-w-0");
+    left.append(el("p", "kanban-card-code", item.ma_yc || "—"));
+    const detailLink = el("button", "link-detail", "Xem chi tiết");
+    detailLink.type = "button";
+    left.append(detailLink);
+    top.append(left);
+    card.append(top);
+
+    const meta = el("div", "kanban-card-meta");
+    meta.append(
+      el("span", "", item.ten || item.ten_phieu || "—"),
+      el("span", "", item.sdt || "—")
+    );
+    if (item.van_don_gui) meta.append(el("span", "", "Gửi: " + item.van_don_gui));
+    if (item.van_don_tra) meta.append(el("span", "", "Trả: " + item.van_don_tra));
+    card.append(meta);
+
+    if (item.mo_ta) card.append(el("p", "kanban-card-desc", item.mo_ta));
+
+    const actions = el("div", "kanban-card-actions");
+    actions.append(actionMenu(item));
+    card.append(actions);
+
+    if (openId === item.id) {
+      const detail = el("div", "kanban-card-detail");
+      detail.append(detailPanel(item));
+      card.append(detail);
+    }
+    return card;
+  }
+
+  function renderKanban(items) {
+    const board = document.querySelector("#claim-kanban-view");
+    board.replaceChildren();
+    const byStatus = Object.fromEntries(KANBAN_COLS.map((col) => [col.key, []]));
+    for (const item of items) {
+      if (byStatus[item.trang_thai]) byStatus[item.trang_thai].push(item);
+      else {
+        if (!byStatus._khac) byStatus._khac = [];
+        byStatus._khac.push(item);
+      }
+    }
+    const cols = [...KANBAN_COLS];
+    if (byStatus._khac?.length) cols.push({ key: "_khac", label: "Khác" });
+
+    for (const col of cols) {
+      const rows = byStatus[col.key] || [];
+      const empty = rows.length === 0;
+      const column = el("section", "kanban-col" + (empty ? " is-collapsed" : ""));
+      column.dataset.status = col.key;
+      column.title = empty ? col.label + " — 0 yêu cầu" : "";
+      const head = el("div", "kanban-col-head");
+      head.append(
+        el("p", "kanban-col-title", col.label),
+        el("span", "kanban-col-count", String(rows.length))
+      );
+      column.append(head);
+      if (!empty) {
+        const body = el("div", "kanban-col-body");
+        for (const item of rows) body.append(kanbanCard(item));
+        column.append(body);
+      }
+      board.append(column);
+    }
+  }
+
+  function renderClaims() {
+    const items = filteredClaims();
+    renderStats();
+    document.querySelector("#claim-meta").textContent =
+      "Hiển thị " + items.length + " / " + claimItems.length;
+    document.querySelector("#claim-foot").textContent = "Tổng yêu cầu đang lọc: " + items.length;
+    if (viewMode === "kanban") renderKanban(items);
+    else renderList(items);
+  }
+
+  async function load() {
+    const response = await fetch("/admin/api/yeu-cau", { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMsg(typeof data.detail === "string" ? data.detail : "Không tải được dữ liệu.", "err");
+      return;
+    }
+    claimItems = data.yeu_cau;
+    if (openId && !claimItems.some((item) => item.id === openId)) openId = null;
+    const now = new Date();
+    document.querySelector("#claim-updated").textContent =
+      "Cập nhật danh sách lần cuối lúc " +
+      String(now.getHours()).padStart(2, "0") + ":" +
+      String(now.getMinutes()).padStart(2, "0");
+    renderClaims();
+  }
+
+  async function applyRowAction(container) {
+    const id = claimHostId(container);
+    const root = container.closest(".row-actions, .detail-actions");
+    const action = root.querySelector(".row-action-select").value;
+    const note = root.querySelector(".row-action-note").value;
+    const tracking = root.querySelector(".row-action-tracking").value.trim();
+    if (!action) {
+      setMsg("Hãy chọn thao tác.", "err");
+      return;
+    }
+    if (action === "gui_lai" && !tracking) {
+      setMsg("Hãy nhập mã vận đơn Viettel.", "err");
+      return;
+    }
+    if (!Number.isFinite(id)) {
+      setMsg("Không xác định được yêu cầu.", "err");
+      return;
+    }
+    const button = root.querySelector(".row-action-apply");
+    button.disabled = true;
+    try {
+      const payload = {
+        hanh_dong: action === "dang_sua" || action === "sua_xong" ? "sua" : action,
+        ghi_chu: note
+      };
+      if (action === "dang_sua" || action === "sua_xong") payload.trang_thai = action;
+      if (action === "gui_lai") payload.van_don = tracking;
+      const response = await fetch("/admin/api/yeu-cau/" + id, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Không lưu được yêu cầu.");
+      }
+      setMsg(data.message || "Đã cập nhật yêu cầu.", "ok");
+      openId = id;
+      await load();
+    } catch (error) {
+      setMsg(error.message, "err");
+      button.disabled = false;
+    }
+  }
+
+  function toggleOpen(id) {
+    openId = openId === id ? null : id;
+    renderClaims();
+  }
+
+  const claimPanel = document.querySelector("#claim-panel");
+  claimPanel.addEventListener("click", (event) => {
+    const viewBtn = event.target.closest(".view-switch-btn");
+    if (viewBtn) {
+      setView(viewBtn.dataset.view);
+      return;
+    }
+
+    const toggle = event.target.closest(".row-action-toggle");
+    if (toggle) {
+      event.stopPropagation();
+      const panel = toggle.parentElement.querySelector(".row-action-panel");
+      const open = panel.hidden;
+      claimPanel.querySelectorAll(".row-action-panel").forEach((node) => {
+        node.hidden = true;
+        const btn = node.parentElement.querySelector(".row-action-toggle");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      });
+      panel.hidden = !open;
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      return;
+    }
+    const apply = event.target.closest(".row-action-apply");
+    if (apply) {
+      event.stopPropagation();
+      applyRowAction(apply);
+      return;
+    }
+    if (event.target.closest("a, input, select, button.btn, label, video, .thumb-item, .detail-actions, .row-actions")) {
+      if (event.target.closest(".link-detail")) {
+        const id = claimHostId(event.target);
+        if (Number.isFinite(id)) toggleOpen(id);
+      }
+      return;
+    }
+    const row = event.target.closest("tr.claim-row");
+    if (row) {
+      toggleOpen(Number(row.dataset.id));
+      return;
+    }
+    const card = event.target.closest(".kanban-card");
+    if (card) toggleOpen(Number(card.dataset.id));
+  });
+
+  claimPanel.addEventListener("change", (event) => {
+    const select = event.target.closest(".row-action-select");
+    if (!select) return;
+    const root = select.closest(".row-actions, .detail-actions");
+    root.querySelector(".row-action-tracking").hidden = select.value !== "gui_lai";
+    root.querySelector(".row-action-apply").disabled = !select.value;
+  });
+
+  document.querySelector("#claim-stats").addEventListener("click", (event) => {
+    const card = event.target.closest(".stat-card");
+    if (!card) return;
+    document.querySelector("#claim-filter-status").value = card.dataset.status || "";
+    renderClaims();
+  });
+
+  const search = document.querySelector("#claim-search");
+  const globalSearch = document.querySelector("#admin-global-search");
+  function syncSearch(from, to) {
+    to.value = from.value;
+    renderClaims();
+  }
+  search.addEventListener("input", () => syncSearch(search, globalSearch));
+  globalSearch.addEventListener("input", () => syncSearch(globalSearch, search));
+
+  for (const id of ["#claim-filter-status", "#claim-filter-ship"]) {
+    document.querySelector(id).addEventListener("change", renderClaims);
+  }
+
+  document.querySelector("#claim-clear-filter").addEventListener("click", () => {
+    search.value = "";
+    globalSearch.value = "";
+    document.querySelector("#claim-filter-status").value = "";
+    document.querySelector("#claim-filter-ship").value = "";
+    renderClaims();
+  });
+
+  document.querySelector("#claim-refresh").addEventListener("click", load);
+  setView(viewMode);
+  load();
+</script>
+{% endblock %}

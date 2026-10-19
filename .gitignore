@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+data/*.db
+data/uploads/
+data/dia-gioi/tree-cu.json
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

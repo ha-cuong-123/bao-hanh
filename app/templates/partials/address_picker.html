@@ -1,0 +1,53 @@
+<div class="vn-address {% if required %}is-required{% endif %}" data-address-root>
+  <input type="hidden" name="{{ name|default('dia_chi') }}" id="{{ input_id }}" data-address-full value="" {% if required %}required{% endif %}>
+
+  <div class="vn-address-label">
+    Địa chỉ{% if required %}<span class="vn-address-star">*</span>{% endif %}
+  </div>
+
+  <div class="vn-address-fields">
+    <div class="vn-address-field" data-address-detail-wrap>
+      <input
+        class="control vn-address-input"
+        type="text"
+        data-address-detail
+        id="{{ prefix }}-detail"
+        maxlength="160"
+        placeholder="Nhập địa chỉ (Số nhà, Tòa nhà, Hẻm, Ngách, Ngõ)"
+        autocomplete="street-address"
+      >
+      <p class="vn-address-error" data-address-detail-error hidden>Địa chỉ không được để trống</p>
+    </div>
+
+    <div class="vn-address-field" data-address-level-wrap>
+      <button type="button" class="vn-address-trigger" data-address-trigger aria-haspopup="listbox" aria-expanded="false">
+        <span class="vn-address-trigger-text" data-address-trigger-text>Tỉnh / Quận - Huyện / Phường - Xã</span>
+        <span class="vn-address-trigger-icon" aria-hidden="true">▾</span>
+      </button>
+      <p class="vn-address-error" data-address-level-error hidden>Vui lòng chọn đủ các cấp địa chỉ</p>
+
+      <div class="vn-address-panel" data-address-panel hidden>
+        <div class="vn-address-panel-head">
+          <span class="vn-address-toggle-label">Sử dụng địa chỉ mới</span>
+          <label class="vn-address-switch">
+            <input type="checkbox" data-address-new checked>
+            <span class="vn-address-switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="vn-address-tabs" role="tablist" data-address-tabs>
+          <button type="button" class="vn-address-tab is-active" data-address-tab="province" role="tab">Tỉnh/Thành Phố <span class="vn-address-star">*</span></button>
+          <button type="button" class="vn-address-tab" data-address-tab="district" role="tab" data-address-district-tab>Quận/Huyện <span class="vn-address-star">*</span></button>
+          <button type="button" class="vn-address-tab" data-address-tab="ward" role="tab">Phường/Xã <span class="vn-address-star">*</span></button>
+        </div>
+
+        <div class="vn-address-search-wrap">
+          <span class="vn-address-search-icon" aria-hidden="true">⌕</span>
+          <input class="vn-address-search" type="search" data-address-search placeholder="Tìm kiếm Tỉnh/Thành phố" autocomplete="off">
+        </div>
+
+        <div class="vn-address-list" data-address-list role="listbox"></div>
+      </div>
+    </div>
+  </div>
+</div>

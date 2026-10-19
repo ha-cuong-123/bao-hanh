@@ -1,0 +1,150 @@
+{% extends "admin_base.html" %}
+{% block title %}Quản lý phân quyền{% endblock %}
+{% block content %}
+<div>
+  <h1 class="admin-page-title">Quản lý phân quyền</h1>
+  <p class="admin-page-sub">Vai trò và quyền truy cập chức năng</p>
+</div>
+
+{% include "partials/settings_nav.html" %}
+
+<section class="card mt-3 sm:mt-4" id="settings-form-card" hidden>
+  <form id="settings-form">
+    <h2 class="card-title" id="settings-form-title">Thêm vai trò</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field" for="f-ma">Mã (để trống sẽ tự tạo)</label>
+        <input class="control" id="f-ma" maxlength="40">
+      </div>
+      <div>
+        <label class="field" for="f-ten">Tên vai trò</label>
+        <input class="control" id="f-ten" maxlength="80" required>
+      </div>
+      <div class="span-2">
+        <label class="field" for="f-mo-ta">Mô tả</label>
+        <input class="control" id="f-mo-ta" maxlength="500">
+      </div>
+      <div class="span-2">
+        <p class="field m-0">Quyền</p>
+        <div class="perm-grid" id="perm-grid">
+          {% for key, label in permissions %}
+          <label class="perm-item">
+            <input type="checkbox" name="quyen" value="{{ key }}">
+            <span>{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="span-2 actions">
+        <button class="btn btn-sm" type="submit">Lưu</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="settings-cancel">Đóng</button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="admin-toolbar mt-3">
+  <div class="admin-filters">
+    <input class="control" id="settings-search" type="search" placeholder="Tìm mã, tên vai trò..." autocomplete="off">
+  </div>
+  <div class="admin-actions">
+    <button type="button" class="btn btn-sm" id="settings-add">Thêm vai trò</button>
+  </div>
+</section>
+
+<section class="admin-panel">
+  <div class="admin-panel-head">
+    <strong>Danh sách vai trò</strong>
+    <span class="muted" id="settings-meta">Hiển thị 0 / 0</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table responsive-table">
+      <thead>
+        <tr>
+          <th>Mã</th>
+          <th>Tên</th>
+          <th>Mô tả</th>
+          <th>Số quyền</th>
+          <th>Nhân viên</th>
+          <th class="w-36">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="settings-body"></tbody>
+    </table>
+  </div>
+  <div class="admin-panel-foot">
+    <span id="settings-foot">Tổng: 0</span>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/settings_crud.js"></script>
+<script>
+  function selectedPerms() {
+    return [...document.querySelectorAll('#perm-grid input[name="quyen"]:checked')].map((box) => box.value);
+  }
+
+  function setPerms(values) {
+    const set = new Set(values || []);
+    document.querySelectorAll('#perm-grid input[name="quyen"]').forEach((box) => {
+      box.checked = set.has(box.value);
+    });
+  }
+
+  const crud = bindSettingsForm({
+    listUrl: "/admin/api/vai-tro",
+    createTitle: "Thêm vai trò",
+    editTitle: "Sửa vai trò",
+    emptyText: "Chưa có vai trò.",
+    colSpan: 6,
+    mapList: (data) => data.vai_tro || [],
+    onReset() {
+      setPerms([]);
+    },
+    searchBlob: (item) => [item.ma, item.ten, item.mo_ta, ...(item.quyen || [])].join(" "),
+    fill(form, item) {
+      form.querySelector("#f-ma").value = item.ma || "";
+      form.querySelector("#f-ten").value = item.ten || "";
+      form.querySelector("#f-mo-ta").value = item.mo_ta || "";
+      setPerms(item.quyen || []);
+    },
+    payload(form) {
+      return {
+        ma: form.querySelector("#f-ma").value.trim(),
+        ten: form.querySelector("#f-ten").value.trim(),
+        mo_ta: form.querySelector("#f-mo-ta").value.trim(),
+        quyen: selectedPerms()
+      };
+    },
+    row(item) {
+      const tr = document.createElement("tr");
+      for (const [label, value] of [
+        ["Mã", item.ma],
+        ["Tên", item.ten],
+        ["Mô tả", item.mo_ta || "—"],
+        ["Số quyền", String((item.quyen || []).length)],
+        ["Nhân viên", String(item.so_nhan_vien || 0)]
+      ]) {
+        const td = el("td", "", value);
+        td.dataset.label = label;
+        tr.append(td);
+      }
+      const actions = el("td", "action-cell");
+      actions.dataset.label = "Thao tác";
+      const edit = el("button", "btn btn-secondary btn-sm", "Sửa");
+      edit.type = "button";
+      edit.dataset.edit = String(item.id);
+      const del = el("button", "btn btn-danger btn-sm", "Xóa");
+      del.type = "button";
+      del.dataset.del = String(item.id);
+      del.dataset.label = "vai trò " + item.ma;
+      const wrap = el("div", "actions");
+      wrap.append(edit, del);
+      actions.append(wrap);
+      tr.append(actions);
+      return tr;
+    }
+  });
+  crud.load();
+</script>
+{% endblock %}

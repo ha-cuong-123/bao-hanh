@@ -1,0 +1,136 @@
+{% extends "admin_base.html" %}
+{% block title %}Quản lý sản phẩm{% endblock %}
+{% block content %}
+<div>
+  <h1 class="admin-page-title">Quản lý sản phẩm</h1>
+  <p class="admin-page-sub">Danh mục sản phẩm và số tháng bảo hành mặc định</p>
+</div>
+
+{% include "partials/settings_nav.html" %}
+
+<section class="card mt-3 sm:mt-4" id="settings-form-card" hidden>
+  <form id="settings-form">
+    <h2 class="card-title" id="settings-form-title">Thêm sản phẩm</h2>
+    <div class="form-grid">
+      <div>
+        <label class="field" for="f-ma">Mã (để trống sẽ tự tạo)</label>
+        <input class="control" id="f-ma" maxlength="40">
+      </div>
+      <div>
+        <label class="field" for="f-ten">Tên sản phẩm</label>
+        <input class="control" id="f-ten" maxlength="120" required>
+      </div>
+      <div>
+        <label class="field" for="f-thang">Số tháng BH</label>
+        <input class="control" id="f-thang" type="number" min="1" max="120" value="12" required>
+      </div>
+      <div>
+        <label class="field" for="f-tt">Trạng thái</label>
+        <select class="control" id="f-tt">
+          <option value="active">Đang dùng</option>
+          <option value="ngung">Ngưng</option>
+        </select>
+      </div>
+      <div class="span-2">
+        <label class="field" for="f-mo-ta">Mô tả</label>
+        <input class="control" id="f-mo-ta" maxlength="500">
+      </div>
+      <div class="span-2 actions">
+        <button class="btn btn-sm" type="submit">Lưu</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="settings-cancel">Đóng</button>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="admin-toolbar mt-3">
+  <div class="admin-filters">
+    <input class="control" id="settings-search" type="search" placeholder="Tìm mã, tên sản phẩm..." autocomplete="off">
+  </div>
+  <div class="admin-actions">
+    <button type="button" class="btn btn-sm" id="settings-add">Thêm sản phẩm</button>
+  </div>
+</section>
+
+<section class="admin-panel">
+  <div class="admin-panel-head">
+    <strong>Danh sách sản phẩm</strong>
+    <span class="muted" id="settings-meta">Hiển thị 0 / 0</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table responsive-table">
+      <thead>
+        <tr>
+          <th>Mã</th>
+          <th>Tên</th>
+          <th>Tháng BH</th>
+          <th>Trạng thái</th>
+          <th class="w-36">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="settings-body"></tbody>
+    </table>
+  </div>
+  <div class="admin-panel-foot">
+    <span id="settings-foot">Tổng: 0</span>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/settings_crud.js"></script>
+<script>
+  const crud = bindSettingsForm({
+    listUrl: "/admin/api/san-pham",
+    createTitle: "Thêm sản phẩm",
+    editTitle: "Sửa sản phẩm",
+    emptyText: "Chưa có sản phẩm.",
+    colSpan: 5,
+    mapList: (data) => data.san_pham || [],
+    searchBlob: (item) => [item.ma, item.ten, item.mo_ta].join(" "),
+    fill(form, item) {
+      form.querySelector("#f-ma").value = item.ma || "";
+      form.querySelector("#f-ten").value = item.ten || "";
+      form.querySelector("#f-thang").value = item.so_thang || 12;
+      form.querySelector("#f-tt").value = item.trang_thai || "active";
+      form.querySelector("#f-mo-ta").value = item.mo_ta || "";
+    },
+    payload(form) {
+      return {
+        ma: form.querySelector("#f-ma").value.trim(),
+        ten: form.querySelector("#f-ten").value.trim(),
+        so_thang: Number(form.querySelector("#f-thang").value),
+        trang_thai: form.querySelector("#f-tt").value,
+        mo_ta: form.querySelector("#f-mo-ta").value.trim()
+      };
+    },
+    row(item) {
+      const tr = document.createElement("tr");
+      tr.dataset.id = String(item.id);
+      const ma = el("td", "", item.ma);
+      ma.dataset.label = "Mã";
+      const ten = el("td", "", item.ten);
+      ten.dataset.label = "Tên";
+      const thang = el("td", "", String(item.so_thang));
+      thang.dataset.label = "Tháng BH";
+      const tt = el("td");
+      tt.dataset.label = "Trạng thái";
+      tt.append(el("span", "badge " + (item.trang_thai === "active" ? "badge-con_han" : "badge-huy"), statusLabel(item.trang_thai)));
+      const actions = el("td", "action-cell");
+      actions.dataset.label = "Thao tác";
+      const edit = el("button", "btn btn-secondary btn-sm", "Sửa");
+      edit.type = "button";
+      edit.dataset.edit = String(item.id);
+      const del = el("button", "btn btn-danger btn-sm", "Xóa");
+      del.type = "button";
+      del.dataset.del = String(item.id);
+      del.dataset.label = "sản phẩm " + item.ma;
+      const wrap = el("div", "actions");
+      wrap.append(edit, del);
+      actions.append(wrap);
+      tr.append(ma, ten, thang, tt, actions);
+      return tr;
+    }
+  });
+  crud.load();
+</script>
+{% endblock %}

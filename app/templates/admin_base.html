@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Quản trị bảo hành{% endblock %}</title>
+  <link rel="stylesheet" href="/static/tailwind.css">
+</head>
+<body class="admin-shell">
+  <div class="admin-backdrop" id="admin-backdrop" hidden></div>
+
+  <aside class="admin-sidebar" id="admin-sidebar" aria-label="Menu quản trị">
+    <div class="admin-brand">
+      <span class="mark">BH</span>
+      <div class="min-w-0">
+        <p class="admin-brand-title">Bảo hành</p>
+        <p class="admin-brand-sub">Quản trị nội bộ</p>
+      </div>
+      <button type="button" class="admin-close-menu" id="admin-close-menu" aria-label="Đóng menu">✕</button>
+    </div>
+    <nav class="admin-menu">
+      <p class="admin-menu-label">Quản lý</p>
+      {% if 'yeu_cau_xem' in perms or 'yeu_cau_sua' in perms %}
+      <a href="/admin/yeu-cau" class="admin-menu-link {% if active == 'yeu_cau' %}is-active{% endif %}" {% if active == "yeu_cau" %}aria-current="page"{% endif %}>
+        <span class="admin-menu-icon">YC</span>
+        Yêu cầu bảo hành
+      </a>
+      {% endif %}
+      {% if 'phieu_xem' in perms or 'phieu_sua' in perms %}
+      <a href="/admin/phieu" class="admin-menu-link {% if active == 'phieu' %}is-active{% endif %}" {% if active == "phieu" %}aria-current="page"{% endif %}>
+        <span class="admin-menu-icon">BH</span>
+        Phiếu bảo hành
+      </a>
+      {% endif %}
+      {% if 'san_pham_ql' in perms or 'nhan_vien_ql' in perms or 'khach_hang_ql' in perms or 'phan_quyen_ql' in perms %}
+      <p class="admin-menu-label">Hệ thống</p>
+      <a href="/admin/cai-dat" class="admin-menu-link {% if active == 'cai_dat' %}is-active{% endif %}" {% if active == "cai_dat" %}aria-current="page"{% endif %}>
+        <span class="admin-menu-icon">CD</span>
+        Cài đặt
+      </a>
+      {% endif %}
+      <p class="admin-menu-label">Khác</p>
+      <a href="/" class="admin-menu-link">
+        <span class="admin-menu-icon">KH</span>
+        Trang khách
+      </a>
+      {% if 'xuat_csv' in perms %}
+      <a href="/admin/export.csv" class="admin-menu-link">
+        <span class="admin-menu-icon">EX</span>
+        Xuất CSV
+      </a>
+      {% endif %}
+    </nav>
+    <form method="post" action="/admin/logout" class="admin-sidebar-foot">
+      <button class="admin-logout" type="submit">Đăng xuất</button>
+    </form>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button type="button" class="admin-open-menu" id="admin-menu-toggle" aria-label="Mở/đóng menu" aria-controls="admin-sidebar" aria-expanded="false">☰</button>
+      <form class="admin-top-search" action="#" method="get" onsubmit="return false;">
+        <input id="admin-global-search" type="search" placeholder="{% if active == 'phieu' %}Tra cứu phiếu...{% else %}Tra cứu yêu cầu...{% endif %}" autocomplete="off">
+      </form>
+      <div class="admin-top-meta">
+        <span class="admin-top-user hidden sm:inline-flex">{{ user.ten if user else "Nhân viên" }}{% if user and user.vai_tro_ten %} · {{ user.vai_tro_ten }}{% endif %}</span>
+      </div>
+    </header>
+
+    <main class="admin-content">
+      <p id="admin-msg" class="msg" hidden></p>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="/static/admin.js"></script>
+  <script>
+    (function () {
+      const KEY = "bh-admin-sidebar-open";
+      const shell = document.body;
+      const toggleBtn = document.querySelector("#admin-menu-toggle");
+      const closeBtn = document.querySelector("#admin-close-menu");
+      const backdrop = document.querySelector("#admin-backdrop");
+      const isDesktop = () => window.matchMedia("(min-width: 1024px)").matches;
+
+      function readStored() {
+        const stored = localStorage.getItem(KEY);
+        if (stored === "0") return false;
+        if (stored === "1") return true;
+        return isDesktop();
+      }
+
+      function setOpen(open, persist) {
+        shell.classList.toggle("sidebar-open", open);
+        if (backdrop) backdrop.hidden = !(open && !isDesktop());
+        if (toggleBtn) {
+          toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          toggleBtn.setAttribute("aria-label", open ? "Đóng menu" : "Mở menu");
+        }
+        document.documentElement.classList.toggle("overflow-hidden", open && !isDesktop());
+        if (persist !== false && isDesktop()) {
+          localStorage.setItem(KEY, open ? "1" : "0");
+        }
+      }
+
+      setOpen(readStored(), false);
+
+      toggleBtn && toggleBtn.addEventListener("click", () => {
+        setOpen(!shell.classList.contains("sidebar-open"));
+      });
+      closeBtn && closeBtn.addEventListener("click", () => setOpen(false));
+      backdrop && backdrop.addEventListener("click", () => setOpen(false));
+      document.querySelectorAll(".admin-menu-link").forEach((link) => {
+        link.addEventListener("click", () => {
+          if (!isDesktop()) setOpen(false, false);
+        });
+      });
+      window.addEventListener("resize", () => {
+        if (isDesktop()) {
+          setOpen(readStored(), false);
+        } else if (!shell.classList.contains("sidebar-open")) {
+          if (backdrop) backdrop.hidden = true;
+          document.documentElement.classList.remove("overflow-hidden");
+        }
+      });
+    })();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
